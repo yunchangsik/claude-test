@@ -1,6 +1,5 @@
 name: Build APK
 
-# 수동 실행(Actions 탭의 Run workflow) 또는 push 시 자동 빌드
 on:
   push:
     branches: [ "**" ]
@@ -18,13 +17,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages
+      - name: Accept SDK licenses & ensure packages
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
