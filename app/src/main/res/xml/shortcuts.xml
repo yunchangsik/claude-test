@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="save_parking"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_save"
+        android:shortcutLongLabel="@string/shortcut_save_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.parkauto"
+            android:targetClass="com.example.parkauto.TriggerActivity" />
+    </shortcut>
+</shortcuts>
