@@ -61,14 +61,9 @@ class MainActivity : ComponentActivity() {
             val ok = i?.getBooleanExtra(ParkService.EXTRA_OK, false) ?: false
             val msg = i?.getStringExtra(ParkService.EXTRA_MSG) ?: ""
             val detectedCore = i?.getStringExtra(ParkService.EXTRA_CORE) ?: ""
-            val raw = i?.getStringExtra(ParkService.EXTRA_RAW) ?: ""
             if (ok) {
                 stat.value = Stat.SUCCESS
-                if (raw.isNotEmpty()) {
-                    // 분석용: 리모컨 등 다른 형식 원시 신호
-                    statTitle.value = "KYS 신호 감지 (분석용)"
-                    statSub.value = raw
-                } else if (detectedCore.isNotEmpty()) {
+                if (detectedCore.isNotEmpty()) {
                     // 캡처 모드: 감지된 내 키 반영
                     coreState.value = detectedCore
                     statTitle.value = "내 키 감지 — 저장됨"

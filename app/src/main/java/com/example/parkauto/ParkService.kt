@@ -35,7 +35,6 @@ class ParkService : Service() {
         const val EXTRA_LOC = "loc"
         const val EXTRA_CAPTURE = "capture"   // 키 캡처 모드(05 방송 수신)
         const val EXTRA_CORE = "core"     // 감지된 세대키(hex)
-        const val EXTRA_RAW = "raw"       // 분석용 원시 hex(리모컨 등)
         private const val COMPANY_ID = 0x035D       // 861
         private const val CH_ID = "park_fg"
     }
@@ -169,19 +168,14 @@ class ParkService : Service() {
         }, durationMs)
     }
 
-        private fun hexOf(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-
     private fun handleResponse(md: ByteArray) {
         // ---- 캡처 모드 ----
         if (capture) {
+            // 앱(마이타운) 형식(05)만 키 추출, 그 외(리모컨 등)는 무시하고 계속 스캔
             if (md[0].toInt() == 5 && md.size >= 17) {
-                // 앱(마이타운) 형식: 가운데 16바이트 = 세대키
                 val core = buildString { for (i in 1..16) append("%02x".format(md[i].toInt() and 0xFF)) }
                 Prefs.setCore(this, core)
                 finishResult(true, "내 키 감지됨", "", core)
-            } else {
-                // 다른 형식(리모컨 등) — 분석용 원시 hex 표시
-                finishRaw(hexOf(md))
             }
             return
         }
@@ -212,23 +206,6 @@ class ParkService : Service() {
         Prefs.saveResult(this, loc, low, placeStr, System.currentTimeMillis())
         ParkWidget.updateAll(this)
         finishResult(true, "주차위치 등록: $loc", loc)
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun finishRaw(hex: String) {
-        if (done) return
-        done = true
-        handler.removeCallbacksAndMessages(null)
-        try { advertiser?.stopAdvertising(advCb) } catch (_: Exception) {}
-        try { scanner?.stopScan(scanCb) } catch (_: Exception) {}
-        sendBroadcast(Intent(ACTION_RESULT).apply {
-            setPackage(packageName)
-            putExtra(EXTRA_OK, true)
-            putExtra(EXTRA_MSG, "KYS 원시 신호 수신")
-            putExtra(EXTRA_RAW, hex)
-        })
-        stopForegroundCompat()
-        stopSelf()
     }
 
     @SuppressLint("MissingPermission")
