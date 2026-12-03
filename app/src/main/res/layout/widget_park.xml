@@ -3,45 +3,31 @@
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:gravity="center"
-    android:padding="8dp">
+    android:padding="10dp">
 
-    <ImageView
-        android:id="@+id/widgetIcon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_marginEnd="10dp"
-        android:src="@drawable/ic_parking_p"
-        android:contentDescription="주차" />
-
-    <LinearLayout
-        android:layout_width="0dp"
+    <TextView
+        android:id="@+id/widgetLoc"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
         android:layout_weight="1"
+        android:gravity="center"
+        android:text="-"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="52sp"
+        android:maxLines="1"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="22sp"
+        android:autoSizeMaxTextSize="60sp" />
+
+    <TextView
+        android:id="@+id/widgetTime"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/widgetLoc"
-            android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:gravity="start|center_vertical"
-            android:text="-"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:textSize="48sp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="18sp"
-            android:autoSizeMaxTextSize="48sp" />
-
-        <TextView
-            android:id="@+id/widgetTime"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text=""
-            android:textColor="#B0FFFFFF"
-            android:textSize="22sp"
-            android:maxLines="1" />
-    </LinearLayout>
+        android:text=""
+        android:textColor="#CCFFFFFF"
+        android:textSize="15sp"
+        android:maxLines="1" />
 </LinearLayout>

@@ -33,13 +33,13 @@ class ParkService : Service() {
         const val EXTRA_OK = "ok"
         const val EXTRA_MSG = "msg"
         const val EXTRA_LOC = "loc"
-        const val EXTRA_DIAG = "diag"     // 진단(키 자동감지) 모드
+        const val EXTRA_CAPTURE = "capture"   // 키 캡처 모드(다른 폰 마이타운 05 방송 수신)
         const val EXTRA_CORE = "core"     // 감지된 세대키(hex)
         private const val COMPANY_ID = 0x035D       // 861
         private const val CH_ID = "park_fg"
     }
 
-    private var diag = false
+    private var capture = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var advertiser: BluetoothLeAdvertiser? = null
@@ -51,7 +51,7 @@ class ParkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        diag = intent?.getBooleanExtra(EXTRA_DIAG, false) ?: false
+        capture = intent?.getBooleanExtra(EXTRA_CAPTURE, false) ?: false
         startForegroundSafe()
         start()
         return START_NOT_STICKY
@@ -72,37 +72,41 @@ class ParkService : Service() {
             return
         }
 
-        val core = try { hex(Prefs.getCore(this)) } catch (e: Exception) {
-            finishResult(false, "세대 키 형식 오류", ""); return
+        // 캡처 모드는 키가 없어도 됨(다른 폰 방송에서 키를 뽑는 중)
+        val core = try { hex(Prefs.getCore(this)) } catch (e: Exception) { ByteArray(0) }
+        if (!capture && core.size != 16) {
+            finishResult(false, "세대 키는 16바이트여야 함", ""); return
         }
-        if (core.size != 16) { finishResult(false, "세대 키는 16바이트여야 함", ""); return }
 
-        val durationMs = Prefs.getDuration(this).toLong().coerceIn(1000L, 15000L)
+        // 캡처는 다른 폰에서 마이타운 누를 시간을 주려고 길게 스캔
+        val durationMs = if (capture) 30000L
+                         else Prefs.getDuration(this).toLong().coerceIn(1000L, 15000L)
 
-        // ---- ① 광고 payload = 05 + core + 40 + seq ----
-        val seq = Prefs.nextSeq(this)
-        val advPayload = ByteArray(19)
-        advPayload[0] = 0x05
-        System.arraycopy(core, 0, advPayload, 1, 16)
-        advPayload[17] = 0x40            // EVENT_FLAG_PARKING
-        advPayload[18] = seq.toByte()
-
+        // ---- ① 광고 payload = 05 + core + 40 + seq (캡처 모드는 광고 안 함) ----
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .setConnectable(false)
             .setTimeout(0)
             .build()
-        val advData = AdvertiseData.Builder()
-            .setIncludeDeviceName(false)
-            .setIncludeTxPowerLevel(false)
-            .addManufacturerData(COMPANY_ID, advPayload)
-            .build()
+        val advData: AdvertiseData? = if (capture) null else {
+            val seq = Prefs.nextSeq(this)
+            val advPayload = ByteArray(19)
+            advPayload[0] = 0x05
+            System.arraycopy(core, 0, advPayload, 1, 16)
+            advPayload[17] = 0x40            // EVENT_FLAG_PARKING
+            advPayload[18] = seq.toByte()
+            AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .setIncludeTxPowerLevel(false)
+                .addManufacturerData(COMPANY_ID, advPayload)
+                .build()
+        }
 
         // ---- ② 스캔 필터 ----
-        // 일반: 06 + core (정확히 일치하는 응답만)
-        // 진단: companyId만 (아무 비콘 응답이나 받아 그 안의 진짜 키를 읽음)
-        val filter = if (diag) {
+        // 일반: 06 + core (내 비콘 응답만)
+        // 캡처: companyId만 (다른 폰 마이타운의 05 방송을 받아 키를 읽음)
+        val filter = if (capture) {
             ScanFilter.Builder().setManufacturerData(COMPANY_ID, ByteArray(0)).build()
         } else {
             val filterData = ByteArray(17)
@@ -124,7 +128,9 @@ class ParkService : Service() {
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
                 if (done) return
                 val md = result?.scanRecord?.getManufacturerSpecificData(COMPANY_ID) ?: return
-                if (md[0].toInt() == 6 && md.size >= 17) {
+                // 캡처: 앱 방송(05) / 일반: 비콘 응답(06)
+                val wantFormat = if (capture) 5 else 6
+                if (md.size >= 17 && md[0].toInt() == wantFormat) {
                     handleResponse(md)
                 }
             }
@@ -141,7 +147,7 @@ class ParkService : Service() {
         }
 
         try {
-            advertiser?.startAdvertising(settings, advData, advCb)
+            if (advData != null) advertiser?.startAdvertising(settings, advData, advCb)
             scanner?.startScan(listOf(filter), scanSettings, scanCb)
         } catch (e: SecurityException) {
             finishResult(false, "블루투스 권한 필요 (스캔/광고)", ""); return
@@ -153,7 +159,7 @@ class ParkService : Service() {
         handler.postDelayed({
             if (!done) finishResult(
                 false,
-                if (diag) "비콘이 응답 안 함 — 등록된 키에만 응답하는 듯"
+                if (capture) "키 방송을 못 받음 — 다른 폰 마이타운에서 '주차위치'를 누르세요"
                 else "주변에서 주차 비콘 응답을 못 받음",
                 ""
             )
@@ -183,15 +189,10 @@ class ParkService : Service() {
                   else (shortFloor + placeStr).ifEmpty { placeStr }
         }
 
-        if (diag) {
-            // 감지된 키를 저장 → 다음부터 일반 모드로 바로 동작
+        if (capture) {
+            // 다른 폰 마이타운 방송에서 뽑은 내 키를 저장
             Prefs.setCore(this, detectedCore)
-            if (loc.isNotEmpty()) {
-                Prefs.saveResult(this, loc, low, placeStr, System.currentTimeMillis())
-                ParkWidget.updateAll(this)
-            }
-            val extra = if (loc.isNotEmpty()) " ($loc)" else ""
-            finishResult(true, "비콘 키 감지됨$extra", loc, detectedCore)
+            finishResult(true, "내 키 감지됨", "", detectedCore)
         } else {
             if (loc.isEmpty()) return  // 위치 없는 응답은 무시
             Prefs.saveResult(this, loc, low, placeStr, System.currentTimeMillis())

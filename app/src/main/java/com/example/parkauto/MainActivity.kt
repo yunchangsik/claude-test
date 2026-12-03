@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity() {
             if (ok) {
                 stat.value = Stat.SUCCESS
                 if (detectedCore.isNotEmpty()) {
-                    // 진단 모드: 감지된 키 반영
+                    // 캡처 모드: 감지된 내 키 반영
                     coreState.value = detectedCore
-                    statTitle.value = "비콘 키 감지 — 저장됨"
+                    statTitle.value = "내 키 감지 — 저장됨"
                     statSub.value = detectedCore
                 } else {
                     statTitle.value = "위치가 저장되었습니다"
@@ -121,11 +121,11 @@ class MainActivity : ComponentActivity() {
         permLauncher.launch(perms.toTypedArray())
     }
 
-    private fun register(diag: Boolean = false) {
+    private fun register(capture: Boolean = false) {
         stat.value = Stat.SCANNING
-        statTitle.value = if (diag) "비콘 키를 찾는 중" else "주차 비콘을 찾는 중"
-        statSub.value = "잠시만 기다려 주세요"
-        val i = Intent(this, ParkService::class.java).putExtra(ParkService.EXTRA_DIAG, diag)
+        statTitle.value = if (capture) "키 감지 중" else "주차 비콘을 찾는 중"
+        statSub.value = if (capture) "다른 폰 마이타운에서 '주차위치'를 누르세요" else "잠시만 기다려 주세요"
+        val i = Intent(this, ParkService::class.java).putExtra(ParkService.EXTRA_CAPTURE, capture)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
@@ -152,7 +152,6 @@ class MainActivity : ComponentActivity() {
         val sTitle by statTitle
         val sSub by statSub
         val core by coreState
-        var wBg by remember { mutableStateOf(Prefs.getWidgetBg(this)) }
         var showSettings by remember { mutableStateOf(true) }
 
         Surface(Modifier.fillMaxSize(), color = cBg) {
@@ -193,7 +192,7 @@ class MainActivity : ComponentActivity() {
                                     Icon(painterResource(R.drawable.ic_clock), null, tint = cGray,
                                         modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text(SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(Date(time)),
+                                    Text(DateUtil.label(time),
                                         fontSize = 14.sp, color = cGray)
                                 }
                             }
@@ -226,76 +225,64 @@ class MainActivity : ComponentActivity() {
                 // ===== 상태 카드 =====
                 AnimatedVisibility(visible = sKind != Stat.NONE) { StatusCard(sKind, sTitle, sSub) }
 
-                // ===== 설정 헤더 =====
+                // ===== 내 키 등록 헤더 =====
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     Box(Modifier.width(4.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(cAccent))
                     Spacer(Modifier.width(10.dp))
-                    Text("설정", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cDark)
+                    Text("내 키 등록", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cDark)
                 }
 
                 AnimatedVisibility(visible = showSettings) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // --- 세대 키 ---
-                        SettingCard(iconRes = R.drawable.ic_chip, title = "세대 키",
-                            subtitle = "(Core 16바이트, hex 32자)") {
-                            val valid = core.trim().length == 32 &&
-                                core.trim().all { it in "0123456789abcdefABCDEF" }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = core,
-                                    onValueChange = { coreState.value = it.trim(); Prefs.setCore(this@MainActivity, it.trim()) },
-                                    singleLine = true, isError = core.isNotEmpty() && !valid,
-                                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                                    supportingText = {
-                                        if (core.isNotEmpty() && !valid)
-                                            Text("32자리 Hex가 필요해요", fontSize = 11.sp)
-                                    },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = cDark, unfocusedTextColor = cDark,
-                                        focusedBorderColor = cAccent, unfocusedBorderColor = Color(0xFFBFD9E0)
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Box(
-                                    Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
-                                        .background(cTint).clickable { copyCore(core) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_copy), "복사", tint = cAccent,
-                                        modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            // 비콘 앞에서 눌러 세대키 자동 감지 (느슨한 스캔)
+                    SettingCard(iconRes = R.drawable.ic_chip, title = "세대 키",
+                        subtitle = "(hex 32자)") {
+                        val valid = core.trim().length == 32 &&
+                            core.trim().all { it in "0123456789abcdefABCDEF" }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = core,
+                                onValueChange = { coreState.value = it.trim(); Prefs.setCore(this@MainActivity, it.trim()) },
+                                singleLine = true, isError = core.isNotEmpty() && !valid,
+                                textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                                supportingText = {
+                                    if (core.isNotEmpty() && !valid)
+                                        Text("32자리 Hex가 필요해요", fontSize = 11.sp)
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = cDark, unfocusedTextColor = cDark,
+                                    focusedBorderColor = cAccent, unfocusedBorderColor = Color(0xFFBFD9E0)
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Box(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, cAccent, RoundedCornerShape(12.dp))
-                                    .clickable { register(diag = true) }
-                                    .padding(vertical = 11.dp),
+                                Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(cTint).clickable { copyCore(core) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_beacon), null, tint = cAccent,
-                                        modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("비콘에서 키 자동 감지", color = cAccent,
-                                        fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                }
+                                Icon(painterResource(R.drawable.ic_copy), "복사", tint = cAccent,
+                                    modifier = Modifier.size(20.dp))
                             }
                         }
-
-                        // --- 위젯 배경색 ---
-                        SettingCard(iconRes = R.drawable.ic_palette, title = "위젯 배경색") {
-                            SwatchRow(
-                                listOf("블루" to 0xFF2E86A8.toInt(), "남색" to 0xFF1E2A3A.toInt(),
-                                    "검정" to 0xFF000000.toInt(), "흰색" to 0xFFFFFFFF.toInt(),
-                                    "투명" to 0x00000000),
-                                wBg
-                            ) { wBg = it; Prefs.setWidgetBg(this@MainActivity, it); ParkWidget.updateAll(this@MainActivity) }
+                        Spacer(Modifier.height(10.dp))
+                        // 다른 폰 마이타운 방송에서 내 키 캡처
+                        Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, cAccent, RoundedCornerShape(12.dp))
+                                .clickable { register(capture = true) }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(R.drawable.ic_beacon), null, tint = cAccent,
+                                    modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("내 키 감지", color = cAccent,
+                                    fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-
-
+                        Spacer(Modifier.height(6.dp))
+                        Text("감지를 누른 뒤 30초 안에, 다른 폰 마이타운에서 '주차위치'를 누르면 키가 자동 입력돼요.",
+                            fontSize = 12.sp, color = cGray, lineHeight = 16.sp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -369,35 +356,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun SwatchRow(options: List<Pair<String, Int>>, selected: Int, onPick: (Int) -> Unit) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((name, argb) in options) {
-                val isSel = selected == argb
-                val alpha = argb ushr 24
-                val light = alpha == 0 || argb == 0xFFFFFFFF.toInt() || argb == 0x66FFFFFF
-                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onPick(argb) }
-                        .padding(vertical = 4.dp)) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape)
-                            .background(if (alpha == 0) Color.White else Color(argb))
-                            .border(BorderStroke(if (isSel) 3.dp else 1.dp,
-                                if (isSel) cAccent else Color(0x33000000)), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSel) Icon(painterResource(R.drawable.ic_check), null,
-                            tint = if (light) cAccent else Color.White, modifier = Modifier.size(22.dp))
-                        else if (alpha == 0) Text("투명", fontSize = 9.sp, color = Color(0xFF9E9E9E))
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(name, fontSize = 11.sp,
-                        color = if (isSel) cAccent else cGray,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
-    }
 }
