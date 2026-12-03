@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
     private fun register(capture: Boolean = false) {
         stat.value = Stat.SCANNING
         statTitle.value = if (capture) "키 감지 중" else "주차 비콘을 찾는 중"
-        statSub.value = if (capture) "다른 폰 마이타운에서 '주차위치'를 누르세요" else "잠시만 기다려 주세요"
+        statSub.value = if (capture) "다른 기기에서 주차위치 등록 버튼을 누르세요" else "잠시만 기다려 주세요"
         val i = Intent(this, ParkService::class.java).putExtra(ParkService.EXTRA_CAPTURE, capture)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
@@ -225,14 +225,14 @@ class MainActivity : ComponentActivity() {
                 // ===== 상태 카드 =====
                 AnimatedVisibility(visible = sKind != Stat.NONE) { StatusCard(sKind, sTitle, sSub) }
 
-                // ===== 내 키 등록 헤더 =====
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    Box(Modifier.width(4.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(cAccent))
-                    Spacer(Modifier.width(10.dp))
-                    Text("내 키 등록", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cDark)
-                }
-
+                // ===== 내 키 등록 (톱니바퀴로 헤더까지 숨김) =====
                 AnimatedVisibility(visible = showSettings) {
+                  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Box(Modifier.width(4.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(cAccent))
+                        Spacer(Modifier.width(10.dp))
+                        Text("내 키 등록", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cDark)
+                    }
                     SettingCard(iconRes = R.drawable.ic_chip, title = "세대 키",
                         subtitle = "(hex 32자)") {
                         val valid = core.trim().length == 32 &&
@@ -281,9 +281,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("감지를 누른 뒤 30초 안에, 다른 폰 마이타운에서 '주차위치'를 누르면 키가 자동 입력돼요.",
+                        Text("감지를 누른 뒤 30초 안에, 다른 기기에서 주차위치 등록 버튼을 누르면 키가 자동 입력돼요.",
                             fontSize = 12.sp, color = cGray, lineHeight = 16.sp)
                     }
+                  }
                 }
                 Spacer(Modifier.height(16.dp))
             }

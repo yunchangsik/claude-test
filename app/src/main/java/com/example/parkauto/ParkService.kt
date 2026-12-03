@@ -159,7 +159,7 @@ class ParkService : Service() {
         handler.postDelayed({
             if (!done) finishResult(
                 false,
-                if (capture) "키 방송을 못 받음 — 다른 폰 마이타운에서 '주차위치'를 누르세요"
+                if (capture) "키 방송을 못 받음 — 다른 기기에서 주차위치 등록 버튼을 누르세요"
                 else "주변에서 주차 비콘 응답을 못 받음",
                 ""
             )
