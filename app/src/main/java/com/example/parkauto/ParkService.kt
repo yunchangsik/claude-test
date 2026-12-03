@@ -33,8 +33,9 @@ class ParkService : Service() {
         const val EXTRA_OK = "ok"
         const val EXTRA_MSG = "msg"
         const val EXTRA_LOC = "loc"
-        const val EXTRA_CAPTURE = "capture"   // 키 캡처 모드(다른 폰 마이타운 05 방송 수신)
+        const val EXTRA_CAPTURE = "capture"   // 키 캡처 모드(05 방송 수신)
         const val EXTRA_CORE = "core"     // 감지된 세대키(hex)
+        const val EXTRA_RAW = "raw"       // 분석용 원시 hex(리모컨 등)
         private const val COMPANY_ID = 0x035D       // 861
         private const val CH_ID = "park_fg"
     }
@@ -128,10 +129,12 @@ class ParkService : Service() {
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
                 if (done) return
                 val md = result?.scanRecord?.getManufacturerSpecificData(COMPANY_ID) ?: return
-                // 캡처: 앱 방송(05) / 일반: 비콘 응답(06)
-                val wantFormat = if (capture) 5 else 6
-                if (md.size >= 17 && md[0].toInt() == wantFormat) {
-                    handleResponse(md)
+                if (capture) {
+                    // 캡처: KYS(861) 신호면 형식 상관없이 처리(앱=05 추출 / 그 외=원시 표시)
+                    if (md.isNotEmpty()) handleResponse(md)
+                } else {
+                    // 일반: 비콘 응답(06)
+                    if (md.size >= 18 && md[0].toInt() == 6) handleResponse(md)
                 }
             }
             override fun onScanFailed(errorCode: Int) {
@@ -166,8 +169,24 @@ class ParkService : Service() {
         }, durationMs)
     }
 
+        private fun hexOf(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
     private fun handleResponse(md: ByteArray) {
-        // 응답 안의 진짜 세대키(1..16바이트)
+        // ---- 캡처 모드 ----
+        if (capture) {
+            if (md[0].toInt() == 5 && md.size >= 17) {
+                // 앱(마이타운) 형식: 가운데 16바이트 = 세대키
+                val core = buildString { for (i in 1..16) append("%02x".format(md[i].toInt() and 0xFF)) }
+                Prefs.setCore(this, core)
+                finishResult(true, "내 키 감지됨", "", core)
+            } else {
+                // 다른 형식(리모컨 등) — 분석용 원시 hex 표시
+                finishRaw(hexOf(md))
+            }
+            return
+        }
+
+        // ---- 일반(비콘 06 응답) ----
         val detectedCore = buildString { for (i in 1..16) append("%02x".format(md[i].toInt() and 0xFF)) }
 
         // 위치(층/구역) — 응답에 위치 바이트가 있을 때만
@@ -189,16 +208,27 @@ class ParkService : Service() {
                   else (shortFloor + placeStr).ifEmpty { placeStr }
         }
 
-        if (capture) {
-            // 다른 폰 마이타운 방송에서 뽑은 내 키를 저장
-            Prefs.setCore(this, detectedCore)
-            finishResult(true, "내 키 감지됨", "", detectedCore)
-        } else {
-            if (loc.isEmpty()) return  // 위치 없는 응답은 무시
-            Prefs.saveResult(this, loc, low, placeStr, System.currentTimeMillis())
-            ParkWidget.updateAll(this)
-            finishResult(true, "주차위치 등록: $loc", loc)
-        }
+        if (loc.isEmpty()) return  // 위치 없는 응답은 무시
+        Prefs.saveResult(this, loc, low, placeStr, System.currentTimeMillis())
+        ParkWidget.updateAll(this)
+        finishResult(true, "주차위치 등록: $loc", loc)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun finishRaw(hex: String) {
+        if (done) return
+        done = true
+        handler.removeCallbacksAndMessages(null)
+        try { advertiser?.stopAdvertising(advCb) } catch (_: Exception) {}
+        try { scanner?.stopScan(scanCb) } catch (_: Exception) {}
+        sendBroadcast(Intent(ACTION_RESULT).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_OK, true)
+            putExtra(EXTRA_MSG, "KYS 원시 신호 수신")
+            putExtra(EXTRA_RAW, hex)
+        })
+        stopForegroundCompat()
+        stopSelf()
     }
 
     @SuppressLint("MissingPermission")
