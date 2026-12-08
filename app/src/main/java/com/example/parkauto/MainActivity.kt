@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
             perms += Manifest.permission.BLUETOOTH_SCAN
             perms += Manifest.permission.BLUETOOTH_CONNECT
         } else perms += Manifest.permission.ACCESS_FINE_LOCATION
-        if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+        // 알림 권한은 요청하지 않음(포그라운드 서비스는 알림 없이도 동작)
         permLauncher.launch(perms.toTypedArray())
     }
 

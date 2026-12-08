@@ -17,6 +17,16 @@ class ParkWidget : AppWidgetProvider() {
         for (id in ids) render(context, mgr, id)
     }
 
+    // 날짜/시간 변경 시 "오늘/어제" 표기 갱신
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> updateAll(context)
+        }
+    }
+
     companion object {
         fun updateAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)

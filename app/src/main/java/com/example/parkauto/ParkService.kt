@@ -129,7 +129,7 @@ class ParkService : Service() {
                 if (done) return
                 val md = result?.scanRecord?.getManufacturerSpecificData(COMPANY_ID) ?: return
                 if (capture) {
-                    // 캡처: KYS(861) 신호면 형식 상관없이 처리(앱=05 추출 / 그 외=원시 표시)
+                    // 캡처: KYS(861) 신호 수신 (앱 05만 키 추출, 그 외는 handleResponse에서 무시)
                     if (md.isNotEmpty()) handleResponse(md)
                 } else {
                     // 일반: 비콘 응답(06)
